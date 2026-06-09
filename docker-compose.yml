@@ -1,3 +1,4 @@
+
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.4.1
@@ -7,16 +8,13 @@ services:
     ports:
       - "2181:2181"
     healthcheck:
-      test: ["CMD", "nc", "-z", "localhost", "2181"]
-      interval: 10s
+      test: ["CMD-SHELL", "nc -z localhost 2181 || exit 1"]
+      interval: 30s
       timeout: 5s
-      retries: 10
+      retries: 3
 
   kafka:
     image: confluentinc/cp-kafka:7.4.1
-    depends_on:
-      zookeeper:
-        condition: service_healthy
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
@@ -27,11 +25,13 @@ services:
     ports:
       - "29092:29092"
       - "9092:9092"
+    depends_on:
+      - zookeeper
     healthcheck:
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/9092 || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9092 || exit 1'"]
+      interval: 30s
       timeout: 5s
-      retries: 10
+      retries: 3
 
   clickhouse:
     image: clickhouse/clickhouse-server:23.8
@@ -44,8 +44,6 @@ services:
     ports:
       - "8123:8123"
       - "9000:9000"
-    environment:
-      CLICKHOUSE_DB: default
 
   postgres:
     image: postgis/postgis:15-3.4
@@ -58,10 +56,10 @@ services:
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dev"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U dev -d spatialdb -h localhost || exit 1"]
+      interval: 30s
       timeout: 5s
-      retries: 10
+      retries: 3
 
   kafka-ui:
     image: obsidiandynamics/kafdrop:latest
@@ -77,6 +75,7 @@ services:
     depends_on:
       - kafka
       - zookeeper
+
   adminer:
     image: adminer:latest
     healthcheck:
@@ -89,6 +88,11 @@ services:
     restart: unless-stopped
     networks:
       - default
+
 volumes:
   clickhouse_data:
   pgdata:
+
+networks:
+  default:
+    driver: bridge
